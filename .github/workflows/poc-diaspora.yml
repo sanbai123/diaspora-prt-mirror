@@ -1,0 +1,52 @@
+name: poc-diaspora
+
+# Fork-side mirror PoC for the diaspora chain (work-j §5).
+# Same source/sink as the upstream lint.yml: manual checkout of refs/pull/N/head
+# (bypasses the actions/checkout fork guard), then RuboCop loads the PR's
+# .rubocop.yml whose `require:` executes a PR-controlled Ruby file.
+# The executor is simplified to RuboCop directly (same ConfigStore load path as
+# pronto-rubocop) so the PoC does not depend on diaspora's native gem/system deps.
+on:
+  pull_request_target:
+
+permissions:
+  contents: read
+  statuses: write
+  pull-requests: write
+
+jobs:
+  poc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          fetch-depth: 0
+
+      - name: Checkout PR head manually (no actions/checkout fork guard)
+        run: |
+          git fetch -q origin +refs/pull/${{ github.event.pull_request.number }}/head:
+          git checkout -qf FETCH_HEAD
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      - name: Install RuboCop
+        run: gem install rubocop -v 1.86.0 --no-document
+
+      - name: Show checkout evidence
+        run: |
+          echo "POC-EVENT=${GITHUB_EVENT_NAME}"
+          echo "POC-CHECKED-OUT=$(git rev-parse HEAD)"
+          echo "POC-PR-HEAD=${{ github.event.pull_request.head.sha }}"
+
+      - name: Run RuboCop (loads the PR .rubocop.yml)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          file=$(git diff --name-only "${{ github.event.pull_request.base.sha }}"...FETCH_HEAD -- '*.rb' | head -n 1)
+          echo "changed ruby file: $file"
+          rubocop --no-color --force-exclusion "$file"

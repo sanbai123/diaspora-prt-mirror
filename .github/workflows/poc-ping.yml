@@ -1,6 +1,7 @@
 name: ping
 on:
   pull_request_target:
+  workflow_dispatch:
 jobs:
   t:
     runs-on: ubuntu-latest
